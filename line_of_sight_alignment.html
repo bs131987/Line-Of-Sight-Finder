@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Line-of-Sight Alignment Tool</title>
+  
+  <!-- MGRS Conversion Library -->
+  <script src="https://cdn.jsdelivr.net/npm/mgrs@1.0.0/dist/mgrs.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    body {
+      background-color: #121212;
+      color: #e0e0e0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 480px;
+    }
+    h1 {
+      font-size: 1.3rem;
+      margin-bottom: 14px;
+      color: #4da6ff;
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .card {
+      background: #1e1e1e;
+      border-radius: 10px;
+      padding: 16px;
+      width: 100%;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+      border: 1px solid #2a2a2a;
+    }
+    h2 {
+      font-size: 0.95rem;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #333;
+      padding-bottom: 6px;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      background: #2a2a2a;
+      border: 1px solid #444;
+      color: #aaa;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: bold;
+      transition: all 0.2s ease;
+    }
+    .tab-btn.active {
+      background: #0066cc;
+      color: #fff;
+      border-color: #0066cc;
+    }
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    label {
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+    input {
+      background: #2a2a2a;
+      border: 1px solid #444;
+      color: #fff;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input:focus {
+      border-color: #0066cc;
+    }
+    button.action-btn {
+      background: #0066cc;
+      color: white;
+      border: none;
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      font-weight: bold;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 6px;
+      transition: background 0.2s ease;
+    }
+    button.action-btn:hover {
+      background: #0052a3;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .metric {
+      background: #262626;
+      padding: 12px 10px;
+      border-radius: 8px;
+      text-align: center;
+      border: 1px solid #333;
+    }
+    .metric-title {
+      font-size: 0.75rem;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .metric-value {
+      font-size: 1.15rem;
+      font-weight: bold;
+      margin-top: 4px;
+      color: #fff;
+    }
+    .alignment-box {
+      border: 2px solid #444;
+      padding: 14px;
+      border-radius: 8px;
+      margin-top: 12px;
+      text-align: center;
+      font-weight: bold;
+      font-size: 1rem;
+      background: #181818;
+      transition: all 0.3s ease;
+    }
+    .status-aligned {
+      color: #4CAF50 !important;
+      border-color: #4CAF50 !important;
+      background: rgba(76, 175, 80, 0.1) !important;
+    }
+    .status-off {
+      color: #ff5252;
+      border-color: #ff5252;
+      background: rgba(255, 82, 82, 0.1);
+    }
+    .error-text {
+      color: #ff5252;
+      font-size: 0.8rem;
+      margin-top: 4px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>Line-of-Sight Alignment</h1>
+
+    <!-- Target Location Input Card -->
+    <div class="card">
+      <h2>Target Coordinates</h2>
+      
+      <!-- Mode Switcher -->
+      <div class="tabs">
+        <button class="tab-btn active" id="btnLatLon" onclick="setMode('latlon')">Lat / Long</button>
+        <button class="tab-btn" id="btnMGRS" onclick="setMode('mgrs')">MGRS (Grid)</button>
+      </div>
+
+      <!-- Lat/Lon Section -->
+      <div id="latlonInputs">
+        <div class="input-group">
+          <label for="targetLat">Target Latitude (Decimal Degrees):</label>
+          <input type="number" step="any" id="targetLat" placeholder="e.g. 28.6139">
+        </div>
+        <div class="input-group">
+          <label for="targetLon">Target Longitude (Decimal Degrees):</label>
+          <input type="number" step="any" id="targetLon" placeholder="e.g. 77.2090">
+        </div>
+      </div>
+
+      <!-- MGRS Section -->
+      <div id="mgrsInputs" style="display: none;">
+        <div class="input-group">
+          <label for="targetMGRS">Military Grid Reference System (MGRS):</label>
+          <input type="text" id="targetMGRS" placeholder="e.g. 4QFJ 12345 67890 or 33PSP73282833">
+          <span class="error-text" id="mgrsError">Invalid MGRS coordinate format</span>
+        </div>
+      </div>
+
+      <!-- Shared Altitude Input -->
+      <div class="input-group">
+        <label for="targetAlt">Target Altitude / MSL (Meters):</label>
+        <input type="number" step="any" id="targetAlt" placeholder="e.g. 216">
+      </div>
+
+      <button class="action-btn" onclick="requestSensors()">Enable Sensors & Start Tracking</button>
+    </div>
+
+    <!-- Device Position Card -->
+    <div class="card">
+      <h2>Your Current Location (GPS)</h2>
+      <div class="grid">
+        <div class="metric">
+          <div class="metric-title">Latitude</div>
+          <div class="metric-value" id="myLat">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-title">Longitude</div>
+          <div class="metric-value" id="myLon">--</div>
+        </div>
+        <div class="metric" style="grid-column: span 2;">
+          <div class="metric-title">Altitude (MSL)</div>
+          <div class="metric-value" id="myAlt">-- m</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Device Orientation Card -->
+    <div class="card">
+      <h2>Device Live Orientation</h2>
+      <div class="grid">
+        <div class="metric">
+          <div class="metric-title">Compass Heading</div>
+          <div class="metric-value" id="devHeading">--°</div>
+        </div>
+        <div class="metric">
+          <div class="metric-title">Pitch (Tilt)</div>
+          <div class="metric-value" id="devPitch">--°</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Target Alignment Guidance -->
+    <div class="card">
+      <h2>Alignment Targets & Guidance</h2>
+      <div class="grid">
+        <div class="metric">
+          <div class="metric-title">Target Azimuth</div>
+          <div class="metric-value" id="targetAzimuth">--°</div>
+        </div>
+        <div class="metric">
+          <div class="metric-title">Target Elevation</div>
+          <div class="metric-value" id="targetElevation">--°</div>
+        </div>
+      </div>
+
+      <div class="alignment-box" id="guidanceBox">
+        Enter target coordinates and tap 'Enable Sensors'
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentMode = 'latlon';
+    let myCoords = { lat: null, lon: null, alt: 0 };
+    let devOrientation = { heading: 0, pitch: 0 };
+    let computedTarget = { azimuth: null, elevation: null };
+
+    // Toggle Input Modes
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById('btnLatLon').classList.toggle('active', mode === 'latlon');
+      document.getElementById('btnMGRS').classList.toggle('active', mode === 'mgrs');
+      
+      document.getElementById('latlonInputs').style.display = mode === 'latlon' ? 'block' : 'none';
+      document.getElementById('mgrsInputs').style.display = mode === 'mgrs' ? 'block' : 'none';
+
+      recalculateTarget();
+    }
+
+    // Initialize GPS
+    function initGPS() {
+      if ('geolocation' in navigator) {
+        navigator.geolocation.watchPosition(
+          (pos) => {
+            myCoords.lat = pos.coords.latitude;
+            myCoords.lon = pos.coords.longitude;
+            myCoords.alt = pos.coords.altitude || 0;
+
+            document.getElementById('myLat').innerText = myCoords.lat.toFixed(5);
+            document.getElementById('myLon').innerText = myCoords.lon.toFixed(5);
+            document.getElementById('myAlt').innerText = `${myCoords.alt.toFixed(1)} m`;
+
+            recalculateTarget();
+          },
+          (err) => alert('GPS Error: ' + err.message),
+          { enableHighAccuracy: true }
+        );
+      } else {
+        alert('Geolocation is not supported by your browser.');
+      }
+    }
+
+    // Device Permissions (iOS 13+ & Android)
+    function requestSensors() {
+      initGPS();
+
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission()
+          .then(response => {
+            if (response === 'granted') {
+              window.addEventListener('deviceorientation', handleOrientation, true);
+            } else {
+              alert('Permission denied for compass/tilt sensors.');
+            }
+          })
+          .catch(console.error);
+      } else {
+        window.addEventListener('deviceorientation', handleOrientation, true);
+      }
+    }
+
+    // Process Sensors (Heading & Pitch)
+    function handleOrientation(e) {
+      let heading = e.webkitCompassHeading || (360 - e.alpha);
+      let pitch = e.beta; 
+
+      if (heading !== undefined && heading !== null) {
+        devOrientation.heading = (heading + 360) % 360;
+        document.getElementById('devHeading').innerText = `${devOrientation.heading.toFixed(1)}°`;
+      }
+
+      if (pitch !== undefined && pitch !== null) {
+        devOrientation.pitch = pitch;
+        document.getElementById('devPitch').innerText = `${devOrientation.pitch.toFixed(1)}°`;
+      }
+
+      updateGuidance();
+    }
+
+    // Get Target Lat/Lon based on selected mode
+    function getTargetLatLon() {
+      if (currentMode === 'latlon') {
+        const lat = parseFloat(document.getElementById('targetLat').value);
+        const lon = parseFloat(document.getElementById('targetLon').value);
+        if (isNaN(lat) || isNaN(lon)) return null;
+        return { lat, lon };
+      } else {
+        const mgrsStr = document.getElementById('targetMGRS').value.trim().replace(/\s+/g, '');
+        const errSpan = document.getElementById('mgrsError');
+        if (!mgrsStr) {
+          errSpan.style.display = 'none';
+          return null;
+        }
+
+        try {
+          if (typeof mgrs !== 'undefined' && mgrs.toPoint) {
+            const point = mgrs.toPoint(mgrsStr);
+            errSpan.style.display = 'none';
+            return { lat: point[1], lon: point[0] };
+          } else {
+            errSpan.style.display = 'block';
+            errSpan.innerText = "MGRS library not loaded";
+            return null;
+          }
+        } catch (err) {
+          errSpan.style.display = 'block';
+          errSpan.innerText = "Invalid MGRS coordinate format";
+          return null;
+        }
+      }
+    }
+
+    // Calculate Bearing and Elevation Angle
+    function recalculateTarget() {
+      const targetCoords = getTargetLatLon();
+      const tAltVal = parseFloat(document.getElementById('targetAlt').value) || 0;
+
+      if (!targetCoords || myCoords.lat === null) return;
+
+      const R = 6371000; // Earth radius in meters
+      const lat1 = myCoords.lat * Math.PI / 180;
+      const lon1 = myCoords.lon * Math.PI / 180;
+      const lat2 = targetCoords.lat * Math.PI / 180;
+      const lon2 = targetCoords.lon * Math.PI / 180;
+
+      const dLon = lon2 - lon1;
+
+      // Bearing / Azimuth
+      const y = Math.sin(dLon) * Math.cos(lat2);
+      const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+      let azimuth = Math.atan2(y, x) * 180 / Math.PI;
+      azimuth = (azimuth + 360) % 360;
+
+      // Haversine Distance
+      const dLat = lat2 - lat1;
+      const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1) * Math.cos(lat2) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      const groundDistance = R * c;
+
+      // Elevation Angle
+      const altDifference = tAltVal - myCoords.alt;
+      const elevation = Math.atan2(altDifference, groundDistance) * 180 / Math.PI;
+
+      computedTarget.azimuth = azimuth;
+      computedTarget.elevation = elevation;
+
+      document.getElementById('targetAzimuth').innerText = `${azimuth.toFixed(1)}°`;
+      document.getElementById('targetElevation').innerText = `${elevation.toFixed(1)}°`;
+
+      updateGuidance();
+    }
+
+    // Real-Time Guidance UI
+    function updateGuidance() {
+      if (computedTarget.azimuth === null) return;
+
+      const headingDiff = computedTarget.azimuth - devOrientation.heading;
+      const pitchDiff = computedTarget.elevation - devOrientation.pitch;
+
+      const box = document.getElementById('guidanceBox');
+
+      const isHeadingAligned = Math.abs(headingDiff) < 2.0;
+      const isPitchAligned = Math.abs(pitchDiff) < 2.0;
+
+      if (isHeadingAligned && isPitchAligned) {
+        box.innerText = "🎯 PERFECTLY ALIGNED (IN LINE OF SIGHT)";
+        box.className = "alignment-box status-aligned";
+      } else {
+        let text = [];
+        if (!isHeadingAligned) {
+          text.push(headingDiff > 0 ? `Turn Right ${Math.abs(headingDiff).toFixed(1)}°` : `Turn Left ${Math.abs(headingDiff).toFixed(1)}°`);
+        }
+        if (!isPitchAligned) {
+          text.push(pitchDiff > 0 ? `Tilt UP ${Math.abs(pitchDiff).toFixed(1)}°` : `Tilt DOWN ${Math.abs(pitchDiff).toFixed(1)}°`);
+        }
+        box.innerText = text.join(" | ");
+        box.className = "alignment-box status-off";
+      }
+    }
+
+    // Event Listeners for inputs
+    document.getElementById('targetLat').addEventListener('input', recalculateTarget);
+    document.getElementById('targetLon').addEventListener('input', recalculateTarget);
+    document.getElementById('targetMGRS').addEventListener('input', recalculateTarget);
+    document.getElementById('targetAlt').addEventListener('input', recalculateTarget);
+  </script>
+</body>
+</html>
